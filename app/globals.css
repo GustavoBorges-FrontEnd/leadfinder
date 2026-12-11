@@ -1,0 +1,107 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/*
+ * LeadFinder — tokens de cor
+ * Azul-escuro (navy) como base institucional, azul "sinal" vibrante para ações
+ * e um ciano de destaque usado só para indicar "lead encontrado".
+ */
+@layer base {
+  :root {
+    --background: 220 33% 98%;
+    --foreground: 222 47% 11%;
+    --card: 0 0% 100%;
+    --card-foreground: 222 47% 11%;
+    --primary: 221 89% 52%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 220 30% 94%;
+    --secondary-foreground: 222 47% 18%;
+    --muted: 220 25% 95%;
+    --muted-foreground: 220 12% 44%;
+    --accent: 221 90% 96%;
+    --accent-foreground: 221 80% 38%;
+    --destructive: 0 74% 52%;
+    --destructive-foreground: 0 0% 100%;
+    --success: 158 64% 36%;
+    --success-foreground: 0 0% 100%;
+    --warning: 35 92% 46%;
+    --warning-foreground: 0 0% 100%;
+    --signal: 188 86% 42%;
+    --border: 220 20% 90%;
+    --input: 220 20% 86%;
+    --ring: 221 89% 52%;
+    --radius: 0.75rem;
+
+    --sidebar: 224 64% 11%;
+    --sidebar-foreground: 220 30% 92%;
+    --sidebar-muted: 222 20% 62%;
+    --sidebar-accent: 223 52% 18%;
+    --sidebar-border: 223 40% 18%;
+  }
+
+  .dark {
+    --background: 225 45% 6%;
+    --foreground: 220 25% 94%;
+    --card: 224 40% 9%;
+    --card-foreground: 220 25% 94%;
+    --primary: 219 95% 62%;
+    --primary-foreground: 225 50% 8%;
+    --secondary: 224 30% 15%;
+    --secondary-foreground: 220 25% 90%;
+    --muted: 224 30% 13%;
+    --muted-foreground: 220 14% 62%;
+    --accent: 222 50% 16%;
+    --accent-foreground: 219 95% 76%;
+    --destructive: 0 72% 58%;
+    --destructive-foreground: 0 0% 100%;
+    --success: 158 58% 46%;
+    --success-foreground: 225 50% 8%;
+    --warning: 38 92% 56%;
+    --warning-foreground: 225 50% 8%;
+    --signal: 188 80% 52%;
+    --border: 224 28% 17%;
+    --input: 224 28% 22%;
+    --ring: 219 95% 62%;
+
+    --sidebar: 226 50% 5%;
+    --sidebar-foreground: 220 30% 92%;
+    --sidebar-muted: 222 16% 58%;
+    --sidebar-accent: 224 40% 12%;
+    --sidebar-border: 224 32% 12%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  html {
+    -webkit-font-smoothing: antialiased;
+  }
+  body {
+    @apply bg-background text-foreground font-sans;
+    font-feature-settings: "cv11", "ss01";
+  }
+  h1,
+  h2,
+  h3 {
+    @apply font-display tracking-tight;
+  }
+}
+
+@layer utilities {
+  /* Malha de mapa usada no painel da marca e em estados vazios */
+  .bg-map-grid {
+    background-image:
+      linear-gradient(to right, rgb(255 255 255 / 0.05) 1px, transparent 1px),
+      linear-gradient(to bottom, rgb(255 255 255 / 0.05) 1px, transparent 1px);
+    background-size: 44px 44px;
+  }
+  .bg-map-grid-muted {
+    background-image:
+      linear-gradient(to right, hsl(var(--border)) 1px, transparent 1px),
+      linear-gradient(to bottom, hsl(var(--border)) 1px, transparent 1px);
+    background-size: 32px 32px;
+  }
+}
