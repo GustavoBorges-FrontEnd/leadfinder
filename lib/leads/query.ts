@@ -1,12 +1,14 @@
 import "server-only";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { createClient } from "@/lib/supabase/server";
+
+type ServerSupabase = Awaited<ReturnType<typeof createClient>>;
 import { LEAD_COLUMNS, SORTS, likeTerm, type LeadFilters } from "@/lib/leads/crm";
 
 /**
  * Consulta de Meus Leads com filtros. A busca de texto procura nos campos do PRÓPRIO
  * usuário (identificação, contato, segmento, cidade) — o nome do Google não fica no banco.
  */
-export function leadsQuery(supabase: SupabaseClient, f: LeadFilters, opts: { count?: boolean } = {}) {
+export function leadsQuery(supabase: ServerSupabase, f: LeadFilters, opts: { count?: boolean } = {}) {
   let q = supabase.from("leads").select(LEAD_COLUMNS, opts.count ? { count: "exact" } : undefined);
   if (f.status) q = q.eq("status", f.status);
   if (f.segmento) q = q.eq("segment", f.segmento);

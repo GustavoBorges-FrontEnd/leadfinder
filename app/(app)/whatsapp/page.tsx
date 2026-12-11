@@ -26,22 +26,26 @@ export default async function WhatsappPage() {
   const history = historyRes.data ?? [];
   const leadIds = [...new Set(history.map((h) => h.lead_id).filter(Boolean) as string[])];
   const searchIds = [...new Set(history.map((h) => h.search_id).filter(Boolean) as string[])];
-  const [leadsRes, searchesRes] = await Promise.all([
-    leadIds.length ? supabase.from("leads").select("id, label, contact_name, segment, city, status").in("id", leadIds) : Promise.resolve({ data: [] as never[] }),
-    searchIds.length ? supabase.from("searches").select("id, segment, city").in("id", searchIds) : Promise.resolve({ data: [] as never[] }),
-  ]);
-  const leads = new Map((leadsRes.data ?? []).map((l: { id: string }) => [l.id, l]));
-  const searches = new Map((searchesRes.data ?? []).map((s: { id: string }) => [s.id, s]));
+  type LeadInfo = { id: string; label: string | null; contact_name: string | null; segment: string | null; city: string | null; status: string };
+  type SearchInfo = { id: string; segment: string; city: string | null };
+  const leadRows: LeadInfo[] = leadIds.length
+    ? (((await supabase.from("leads").select("id, label, contact_name, segment, city, status").in("id", leadIds)).data ?? []) as LeadInfo[])
+    : [];
+  const searchRows: SearchInfo[] = searchIds.length
+    ? (((await supabase.from("searches").select("id, segment, city").in("id", searchIds)).data ?? []) as SearchInfo[])
+    : [];
+  const leads = new Map<string, LeadInfo>(leadRows.map((l): [string, LeadInfo] => [l.id, l]));
+  const searches = new Map<string, SearchInfo>(searchRows.map((x): [string, SearchInfo] => [x.id, x]));
   const templates = (templatesRes.data ?? []) as { id: string; name: string; body: string }[];
-  const templateName = new Map(templates.map((t) => [t.id, t.name]));
+  const templateName = new Map<string, string>(templates.map((t): [string, string] => [t.id, t.name]));
 
   // Último registro de resposta por lead — para saber se ainda dá para "registrar resposta".
   const lastInbound = new Map<string, string>();
   for (const h of history) if (h.direction === "inbound" && h.lead_id && !lastInbound.has(h.lead_id)) lastInbound.set(h.lead_id, h.created_at);
 
   const items: HistoryItem[] = history.map((h) => {
-    const lead = h.lead_id ? (leads.get(h.lead_id) as { label: string | null; contact_name: string | null; segment: string | null; city: string | null; status: string } | undefined) : undefined;
-    const search = h.search_id ? (searches.get(h.search_id) as { segment: string; city: string | null } | undefined) : undefined;
+    const lead = h.lead_id ? leads.get(h.lead_id) : undefined;
+    const search = h.search_id ? searches.get(h.search_id) : undefined;
     const title = lead?.label || lead?.contact_name || (lead ? [lead.segment, lead.city].filter(Boolean).join(" · ") : null) || (search ? [search.segment, search.city].filter(Boolean).join(" · ") : "Contato avulso");
     const replied = h.lead_id ? (lastInbound.get(h.lead_id) ?? "") > h.created_at : false;
     return {

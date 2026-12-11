@@ -47,10 +47,12 @@ export default async function AdminSubscriptionsPage({ searchParams }: { searchP
   if (subsRes.error) return <Alert variant="error">Não foi possível carregar as assinaturas.</Alert>;
 
   const subs = subsRes.data ?? [];
-  const plans = new Map((plansRes.data ?? []).map((p) => [p.id as string, p as { id: string; name: string; price_cents: number | null }]));
+  type PlanInfo = { id: string; name: string; price_cents: number | null };
+  const plans = new Map<string, PlanInfo>((plansRes.data ?? []).map((p): [string, PlanInfo] => [p.id as string, p as PlanInfo]));
   const ids = [...new Set(subs.map((s) => s.user_id as string))];
   const { data: profiles } = ids.length ? await ctx.admin.from("users_profiles").select("id, email, full_name").in("id", ids) : { data: [] };
-  const who = new Map((profiles ?? []).map((p) => [p.id as string, p as { email: string; full_name: string | null }]));
+  type Who = { email: string; full_name: string | null };
+  const who = new Map<string, Who>((profiles ?? []).map((p): [string, Who] => [p.id as string, p as Who]));
 
   const all = allRes.data ?? [];
   const activePaid = all.filter((s) => ["active", "trialing"].includes(s.status) && s.provider !== "manual");

@@ -125,7 +125,7 @@ export async function GET(request: NextRequest) {
   }
 
   const buffer = await wb.xlsx.writeBuffer();
-  return new NextResponse(buffer as ArrayBuffer, {
+  return new NextResponse(buffer as unknown as BodyInit, {
     headers: {
       "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
       "Content-Disposition": `attachment; filename="leadfinder-meus-leads-${stamp}.xlsx"`,

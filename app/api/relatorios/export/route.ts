@@ -150,7 +150,7 @@ export async function GET(request: NextRequest) {
   table("Região", group((r) => [r.city, r.state].filter(Boolean).join(" – ") || "Sem cidade"));
 
   const buffer = await wb.xlsx.writeBuffer();
-  return new NextResponse(buffer as ArrayBuffer, {
+  return new NextResponse(buffer as unknown as BodyInit, {
     headers: {
       "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
       "Content-Disposition": `attachment; filename="leadfinder-pesquisas-${stamp}.xlsx"`,

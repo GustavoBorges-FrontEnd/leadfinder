@@ -117,7 +117,7 @@ export function ResultsMap({ apiKey, places, selectedId, onSelect }: Props) {
     for (const [id, m] of markers.current) {
       const active = id === selectedId;
       m.setIcon(pin(active));
-      m.setZIndex(active ? 999 : undefined);
+      m.setZIndex(active ? 999 : 0);
       if (active && map.current) map.current.panTo(m.getPosition()!);
     }
   }, [selectedId, ready]);
