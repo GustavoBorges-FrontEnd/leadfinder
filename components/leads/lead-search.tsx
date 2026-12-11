@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { BookmarkPlus, ChevronLeft, ChevronRight, Loader2, MessageSquareText, Radar, Search, X } from "lucide-react";
+import { FileSpreadsheet, BookmarkPlus, ChevronLeft, ChevronRight, Loader2, MessageSquareText, Radar, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,6 +11,7 @@ import { Alert } from "@/components/ui/alert";
 import { Progress, Select, Checkbox } from "@/components/ui/controls";
 import { SearchForm, initialFormValues, type SearchFormValues } from "@/components/leads/search-form";
 import { ResultsMap } from "@/components/leads/results-map";
+import { ResultsMapOsm } from "@/components/leads/results-map-osm";
 import { ResultCard } from "@/components/leads/result-card";
 import { MessageEditor } from "@/components/leads/message-editor";
 import { logContactAction, markDoNotContactAction, undoDoNotContactAction } from "@/app/(app)/encontrar-leads/actions";
@@ -38,6 +39,7 @@ type Props = {
   templates: { id: string; name: string; body: string }[];
   savedPlaceIds: string[];
   waMode: "app" | "web";
+  provider: "osm" | "google";
 };
 
 type Status = "idle" | "searching" | "done" | "error";
@@ -75,7 +77,7 @@ async function post(body: unknown, signal: AbortSignal): Promise<SearchResponse>
   return data as SearchResponse;
 }
 
-export function LeadSearch({ plan, initialUsed, optedOutPhones, mapsKey, maxPages, templates, savedPlaceIds, waMode }: Props) {
+export function LeadSearch({ plan, initialUsed, optedOutPhones, mapsKey, maxPages, templates, savedPlaceIds, waMode, provider }: Props) {
   const [form, setForm] = useState<SearchFormValues>(initialFormValues);
   const [status, setStatus] = useState<Status>("idle");
   const [error, setError] = useState<string | null>(null);
@@ -91,6 +93,7 @@ export function LeadSearch({ plan, initialUsed, optedOutPhones, mapsKey, maxPage
   const [checked, setChecked] = useState(() => new Set<string>());
   const [saved, setSaved] = useState(() => new Set(savedPlaceIds));
   const [saving, setSaving] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [message, setMessage] = useState(templates[0]?.body ?? DEFAULT_MESSAGE);
   const [templateId, setTemplateId] = useState<string | null>(templates[0]?.id ?? null);
   const [searchId, setSearchId] = useState<string | null>(null);
@@ -145,7 +148,7 @@ export function LeadSearch({ plan, initialUsed, optedOutPhones, mapsKey, maxPage
     setChecked(new Set());
     setPage(1);
     setProgress(8);
-    setProgressLabel("Consultando o Google Places…");
+    setProgressLabel(provider === "osm" ? "Consultando o OpenStreetMap…" : "Consultando o Google Places…");
     setSegmentLabel(
       form.segment === "outro" ? form.customSegment.trim() : SEGMENTS.find((s) => s.value === form.segment)?.label ?? "",
     );
@@ -271,11 +274,68 @@ export function LeadSearch({ plan, initialUsed, optedOutPhones, mapsKey, maxPage
     setChecked(on ? new Set(selectable.map((p) => p.id)) : new Set());
   }
 
+  /** Planilha com empresa, telefone, link do WhatsApp e mensagem pronta (só OpenStreetMap). */
+  async function exportExcel() {
+    const list = checked.size > 0 ? visible.filter((p) => checked.has(p.id)) : visible;
+    if (list.length === 0) return;
+    setExporting(true);
+    try {
+      const res = await fetch("/api/busca/exportar", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          segment: segmentLabel,
+          message,
+          places: list.map((p) => ({
+            id: p.id,
+            name: p.name,
+            category: p.category,
+            address: p.address,
+            neighborhood: p.neighborhood,
+            city: p.city,
+            state: p.state,
+            phone: p.phone,
+            phoneIntl: p.phoneIntl,
+            website: p.website,
+            mapsUrl: p.mapsUrl,
+            distanceKm: p.distanceKm,
+          })),
+        }),
+      });
+      if (!res.ok) {
+        const j = await res.json().catch(() => ({}));
+        throw new Error(j.error ?? "Não foi possível gerar a planilha.");
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `leadfinder-${(segmentLabel || "empresas").toLowerCase().replace(/[^a-z0-9]+/gi, "-")}.xlsx`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      toast.success(`Planilha com ${list.length} empresa${list.length === 1 ? "" : "s"} gerada.`);
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setExporting(false);
+    }
+  }
+
   async function saveChecked() {
     const ids = [...checked].filter((id) => !saved.has(id));
     if (ids.length === 0) return;
     setSaving(true);
-    const r = await saveLeadsAction(searchId, ids);
+    // OpenStreetMap: os dados da empresa vão junto (a licença permite guardar). Google: só o Place ID.
+    const payload = results
+      .filter((p) => ids.includes(p.id))
+      .map((p) =>
+        p.id.startsWith("osm:")
+          ? { id: p.id, name: p.name, category: p.category, phone: p.phone, phoneIntl: p.phoneIntl, address: p.address, neighborhood: p.neighborhood, city: p.city, state: p.state, website: p.website, lat: p.lat, lng: p.lng }
+          : { id: p.id },
+      );
+    const r = await saveLeadsAction(searchId, payload);
     setSaving(false);
     if (!r.ok) return void toast.error(r.error);
     setSaved((s) => new Set([...s, ...ids]));
@@ -306,6 +366,7 @@ export function LeadSearch({ plan, initialUsed, optedOutPhones, mapsKey, maxPage
               onSubmit={runSearch}
               disabled={status === "searching"}
               advancedAllowed={plan.advancedFilters}
+              showRatings={provider === "google"}
               limitReached={limitReached}
               planName={plan.name}
             />
@@ -401,7 +462,11 @@ export function LeadSearch({ plan, initialUsed, optedOutPhones, mapsKey, maxPage
             )}
 
             <div className="h-[300px] lg:h-[360px]">
-              <ResultsMap apiKey={mapsKey} places={visible} selectedId={selectedId} onSelect={selectFromMap} />
+              {provider === "osm" ? (
+                <ResultsMapOsm places={visible} selectedId={selectedId} onSelect={selectFromMap} />
+              ) : (
+                <ResultsMap apiKey={mapsKey} places={visible} selectedId={selectedId} onSelect={selectFromMap} />
+              )}
             </div>
 
             {/* Filtros dos resultados */}
@@ -449,10 +514,18 @@ export function LeadSearch({ plan, initialUsed, optedOutPhones, mapsKey, maxPage
                 />
                 Selecionar todos ({selectable.length})
               </label>
+              <div className="flex flex-wrap gap-2">
+              {provider === "osm" && (
+                <Button size="sm" variant="outline" onClick={exportExcel} disabled={exporting || visible.length === 0}>
+                  {exporting ? <Loader2 className="animate-spin" /> : <FileSpreadsheet />}
+                  Exportar Excel{checked.size > 0 ? ` (${checked.size})` : ` (${visible.length})`}
+                </Button>
+              )}
               <Button size="sm" onClick={saveChecked} disabled={checked.size === 0 || saving}>
                 {saving ? <Loader2 className="animate-spin" /> : <BookmarkPlus />}
                 Salvar em Meus Leads{checked.size > 0 ? ` (${checked.size})` : ""}
               </Button>
+              </div>
             </div>
 
             <div ref={listRef} className="grid gap-3 xl:grid-cols-2">
@@ -531,7 +604,17 @@ export function LeadSearch({ plan, initialUsed, optedOutPhones, mapsKey, maxPage
               </nav>
             )}
 
-            <p className="text-right text-[11px] text-muted-foreground">Dados de estabelecimentos fornecidos pelo Google Maps.</p>
+            <p className="text-right text-[11px] text-muted-foreground">
+              {provider === "osm" ? (
+                <>
+                  Dados de estabelecimentos ©{" "}
+                  <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer" className="underline">OpenStreetMap</a>{" "}
+                  contributors. Faltou alguma empresa? Qualquer pessoa pode cadastrá-la no openstreetmap.org.
+                </>
+              ) : (
+                "Dados de estabelecimentos fornecidos pelo Google Maps."
+              )}
+            </p>
           </>
         )}
       </div>

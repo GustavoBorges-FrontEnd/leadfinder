@@ -34,13 +34,31 @@ function refresh() {
 
 // ---------------------------------------------------------------- Salvar a partir da busca
 
+const opt = (max: number) => z.string().trim().max(max).nullable().optional();
+const savePlaceSchema = z.object({
+  id: z.string().regex(/^(osm:(node|way|relation)\/\d+|[A-Za-z0-9_-]{10,400})$/),
+  name: opt(200),
+  category: opt(120),
+  phone: opt(60),
+  phoneIntl: opt(20),
+  address: opt(400),
+  neighborhood: opt(120),
+  city: opt(120),
+  state: opt(60),
+  website: opt(400),
+  lat: z.number().min(-90).max(90).nullable().optional(),
+  lng: z.number().min(-180).max(180).nullable().optional(),
+});
+export type SavePlace = z.input<typeof savePlaceSchema>;
+
 /**
- * Salva leads vindos de uma pesquisa. Grava só o Place ID e os parâmetros da pesquisa
- * (segmento, cidade, bairro, estado digitados pelo usuário) — nenhum dado do Google.
- * Duplicados (mesmo Place ID na conta) são ignorados.
+ * Salva leads vindos de uma pesquisa.
+ *   - OpenStreetMap (id "osm:..."): guarda nome, telefone, endereço e site — a licença ODbL permite.
+ *   - Google (Place ID): guarda SÓ o Place ID, como exigem os termos do Google.
+ * Em ambos, guarda os parâmetros da pesquisa de origem. Duplicados na conta são ignorados.
  */
-export async function saveLeadsAction(searchId: string | null, placeIds: string[]): Promise<Result<{ saved: number; duplicates: number }>> {
-  const parsed = z.array(z.string().regex(/^[A-Za-z0-9_-]{10,400}$/)).min(1).max(60).safeParse(placeIds);
+export async function saveLeadsAction(searchId: string | null, places: SavePlace[]): Promise<Result<{ saved: number; duplicates: number }>> {
+  const parsed = z.array(savePlaceSchema).min(1).max(1000).safeParse(places);
   if (!parsed.success) return { ok: false, error: "Seleção inválida." };
   const { supabase, user } = await ctx();
   if (!user) return { ok: false, error: "Sessão expirada." };
@@ -51,25 +69,44 @@ export async function saveLeadsAction(searchId: string | null, placeIds: string[
     origin = data;
   }
 
-  const unique = [...new Set(parsed.data)];
+  const byId = new Map(parsed.data.map((p) => [p.id, p] as const));
+  const unique = [...byId.keys()];
   const { data: existing } = await supabase.from("leads").select("place_id").in("place_id", unique);
   const already = new Set((existing ?? []).map((e) => e.place_id as string));
   const fresh = unique.filter((p) => !already.has(p));
 
   if (fresh.length > 0) {
     const { error } = await supabase.from("leads").insert(
-      fresh.map((place_id) => ({
-        user_id: user.id,
-        search_id: origin ? searchId : null,
-        source: "google_places",
-        place_id,
-        segment: origin?.segment ?? null,
-        city: origin?.city ?? null,
-        state: origin?.state ?? null,
-        neighborhood: origin?.neighborhood ?? null,
-        country: origin?.country ?? null,
-        status: "novo",
-      })),
+      fresh.map((place_id) => {
+        const p = byId.get(place_id)!;
+        const base = {
+          user_id: user.id,
+          search_id: origin ? searchId : null,
+          place_id,
+          segment: origin?.segment ?? null,
+          city: origin?.city ?? null,
+          state: origin?.state ?? null,
+          neighborhood: origin?.neighborhood ?? null,
+          country: origin?.country ?? null,
+          status: "novo",
+        };
+        if (!place_id.startsWith("osm:")) return { ...base, source: "google_places" };
+        return {
+          ...base,
+          source: "openstreetmap",
+          name: p.name ?? null,
+          category: p.category ?? null,
+          phone: p.phone ?? null,
+          phone_e164: p.phoneIntl ?? null,
+          address: p.address ?? null,
+          website: p.website ?? null,
+          latitude: p.lat ?? null,
+          longitude: p.lng ?? null,
+          neighborhood: p.neighborhood ?? origin?.neighborhood ?? null,
+          city: p.city ?? origin?.city ?? null,
+          state: p.state ?? origin?.state ?? null,
+        };
+      }),
     );
     if (error) {
       console.error("[saveLeads]", error.message);

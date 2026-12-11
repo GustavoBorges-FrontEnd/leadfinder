@@ -43,7 +43,10 @@ export function LeadsExportDialog({
   if (!open) return null;
 
   const allColumns: { key: LeadExportKey; label: string }[] = [
-    ...LEAD_EXPORT_COLUMNS.map((c) => ({ key: c.key as LeadExportKey, label: c.label })),
+    ...LEAD_EXPORT_COLUMNS.slice(0, 2).map((c) => ({ key: c.key as LeadExportKey, label: c.label })),
+    { key: "whatsapp" as const, label: "Link do WhatsApp" },
+    { key: "mensagem" as const, label: "Mensagem pronta" },
+    ...LEAD_EXPORT_COLUMNS.slice(2).map((c) => ({ key: c.key as LeadExportKey, label: c.label })),
     ...(fullCrm ? [{ key: "observacoes" as const, label: "Observações" }] : []),
   ];
   const toggle = (k: LeadExportKey) => setCols((c) => (c.includes(k) ? c.filter((x) => x !== k) : [...c, k]));
@@ -70,7 +73,7 @@ export function LeadsExportDialog({
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 id="export-title" className="text-lg font-bold">Exportar leads</h2>
-            <p className="text-sm text-muted-foreground">Planilha com os seus dados de cada lead e o link para abri-lo no Google Maps.</p>
+            <p className="text-sm text-muted-foreground">Planilha com os dados de cada lead, link do WhatsApp e mensagem pronta.</p>
           </div>
           <Button variant="ghost" size="icon" onClick={onClose} aria-label="Fechar">
             <X />
@@ -102,8 +105,8 @@ export function LeadsExportDialog({
         </fieldset>
 
         <p className="rounded-lg bg-muted/60 p-3 text-xs text-muted-foreground">
-          Nome, telefone e endereço vindos do Google não entram na planilha: os termos do Google Maps proíbem exportar esses dados.
-          A coluna “Abrir no Google Maps” leva direto à empresa.
+          Empresas do OpenStreetMap saem com nome, telefone, endereço, link do WhatsApp e mensagem pronta (usa o seu modelo mais recente).
+          Para empresas do Google, só o link do mapa: os termos do Google proíbem exportar nome e telefone.
         </p>
 
         <div className="flex flex-wrap justify-end gap-2">

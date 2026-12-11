@@ -7,6 +7,8 @@ import { logActivity } from "@/lib/activity";
 import { styleTable, toCsv, toSaoPauloWallClock } from "@/lib/export";
 import { DEFAULT_LEAD_EXPORT, LEAD_COLUMNS, LEAD_EXPORT_COLUMNS, parseFilters, type LeadExportKey, type LeadRow } from "@/lib/leads/crm";
 import { leadsQuery } from "@/lib/leads/query";
+import { DEFAULT_MESSAGE, normalizeBrPhone, renderMessage, whatsappLink, type PlaceResult } from "@/lib/leads/shared";
+import { OSM_ATTRIBUTION } from "@/lib/osm";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -30,7 +32,7 @@ export async function GET(request: NextRequest) {
   const scope = sp.escopo === "selecionados" || sp.escopo === "filtrados" ? sp.escopo : "todos";
 
   const fullCrm = process.env.SUPABASE_SERVICE_ROLE_KEY ? ((await getUserPlan(user.id).catch(() => null))?.full_crm ?? true) : true;
-  const valid = new Set<string>([...LEAD_EXPORT_COLUMNS.map((c) => c.key), ...(fullCrm ? ["observacoes"] : [])]);
+  const valid = new Set<string>([...LEAD_EXPORT_COLUMNS.map((c) => c.key), "whatsapp", "mensagem", ...(fullCrm ? ["observacoes"] : [])]);
   const keys = ((sp.colunas ?? "").split(",").filter(Boolean).length ? sp.colunas.split(",") : DEFAULT_LEAD_EXPORT).filter((k): k is LeadExportKey => valid.has(k));
   if (keys.length === 0) return NextResponse.json({ error: "Escolha ao menos uma coluna." }, { status: 400 });
 
@@ -63,10 +65,29 @@ export async function GET(request: NextRequest) {
     }
   }
 
+  // Mensagem pronta: o modelo mais recente do usuário (ou o padrão).
+  const { data: tpl } = await supabase.from("message_templates").select("body").order("updated_at", { ascending: false }).limit(1).maybeSingle();
+  const template = (tpl?.body as string | undefined) ?? DEFAULT_MESSAGE;
+  // Telefone para o WhatsApp: o informado pelo usuário tem prioridade; senão o da empresa (só OSM).
+  const waPhone = (r: LeadRow) => {
+    const own = normalizeBrPhone(r.contact_phone);
+    return own ? `+${own}` : r.phone_e164;
+  };
+  const messageFor = (r: LeadRow) =>
+    renderMessage(
+      template,
+      { id: r.id, name: r.name ?? r.label ?? "", neighborhood: r.neighborhood, city: r.city, state: r.state } as PlaceResult,
+      r.segment ?? "",
+    );
+
   const columns = keys.map((k) =>
     k === "observacoes"
       ? { key: k, label: "Observações", width: 50, value: (r: LeadRow) => (notesByLead.get(r.id) ?? []).join("\n") }
-      : LEAD_EXPORT_COLUMNS.find((c) => c.key === k)!,
+      : k === "whatsapp"
+        ? { key: k, label: "WhatsApp", width: 16, value: (r: LeadRow) => (waPhone(r) ? whatsappLink(waPhone(r), messageFor(r), "app") ?? "" : "") }
+        : k === "mensagem"
+          ? { key: k, label: "Mensagem", width: 60, value: (r: LeadRow) => (waPhone(r) ? messageFor(r) : "") }
+          : LEAD_EXPORT_COLUMNS.find((c) => c.key === k)!,
   );
 
   await logActivity(user.id, "export_leads", { format, scope, rows: rows.length, columns: keys });
@@ -93,6 +114,7 @@ export async function GET(request: NextRequest) {
   ws.columns = columns.map((c) => ({ header: c.label, key: c.key, width: c.width }));
 
   const mapsIdx = columns.findIndex((c) => c.key === "maps");
+  const waIdx = columns.findIndex((c) => c.key === "whatsapp");
   for (const r of rows) {
     const row = ws.addRow(
       Object.fromEntries(
@@ -102,12 +124,17 @@ export async function GET(request: NextRequest) {
         }),
       ),
     );
-    // Link clicável para o Google Maps
+    if (waIdx >= 0) {
+      const cell = row.getCell(waIdx + 1);
+      const url = String(cell.value ?? "");
+      if (url) cell.value = { text: "Abrir conversa", hyperlink: url };
+    }
+    // Link clicável para o mapa
     if (mapsIdx >= 0) {
       const cell = row.getCell(mapsIdx + 1);
       const url = String(cell.value ?? "");
       if (url) {
-        cell.value = { text: "Abrir no Maps", hyperlink: url };
+        cell.value = { text: "Abrir", hyperlink: url };
         cell.font = { color: { argb: "FF1D5FEF" }, underline: true };
       }
     }
@@ -122,6 +149,18 @@ export async function GET(request: NextRequest) {
     ws.getColumn(mapsIdx + 1).eachCell((cell, n) => {
       if (n > 1 && cell.value) cell.font = { color: { argb: "FF1D5FEF" }, underline: true };
     });
+  }
+  if (waIdx >= 0) {
+    ws.getColumn(waIdx + 1).eachCell((cell, n) => {
+      if (n > 1 && cell.value) cell.font = { color: { argb: "FF178A2E" }, underline: true, bold: true };
+    });
+  }
+  if (rows.some((r) => r.source === "openstreetmap")) {
+    const src = wb.addWorksheet("Fonte");
+    src.getColumn(1).width = 90;
+    src.addRow(["Dados de empresas do OpenStreetMap: " + OSM_ATTRIBUTION]).font = { bold: true };
+    src.addRow(["https://www.openstreetmap.org/copyright"]);
+    src.addRow(["Leads do Google Maps trazem apenas o link do mapa: os termos do Google não permitem exportar nome e telefone."]);
   }
 
   const buffer = await wb.xlsx.writeBuffer();

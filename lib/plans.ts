@@ -65,7 +65,7 @@ export async function isRateLimited(userId: string, max = 15, windowSeconds = 60
     .from("usage_logs")
     .select("id", { count: "exact", head: true })
     .eq("user_id", userId)
-    .like("action", "places_%")
+    .or("action.like.places_%,action.like.osm_%")
     .gte("created_at", since);
   return (count ?? 0) >= max;
 }

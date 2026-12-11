@@ -129,6 +129,7 @@ export async function updatePlanAction(planId: string, input: z.input<typeof pla
 // ---------------------------------------------------------------- Configurações
 
 const settingsSchema = z.object({
+  search_provider: z.enum(["osm", "google"]),
   signup_enabled: z.boolean(),
   default_plan_id: z.string().min(1).max(40),
   announcement: z.string().max(500),

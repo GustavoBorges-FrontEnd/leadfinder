@@ -5,6 +5,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { geocodeRegion, isPlacesConfigured, PlacesError, textSearch } from "@/lib/places";
 import { getMonthlySearchCount, getUserPlan, isRateLimited } from "@/lib/plans";
 import { FREE_TIER_ADMIN_MESSAGE, GENERIC_UNAVAILABLE_MESSAGE, hasFreeQuota, maxPagesPerSearch } from "@/lib/google-quota";
+import { geocodeArea, OsmError, searchOsm } from "@/lib/osm";
+import { getSettings } from "@/lib/settings";
 import { applyFilters, COUNTRIES, SEGMENTS, type SearchFilters, type SearchResponse } from "@/lib/leads/shared";
 
 export const dynamic = "force-dynamic";
@@ -70,7 +72,6 @@ export async function POST(request: NextRequest) {
   const isAdmin = profile?.role === "admin";
 
   // 2. Integrações
-  if (!isPlacesConfigured()) return fail("A integração com o Google Places ainda não foi configurada.", 503, { code: "not_configured" });
   if (!process.env.SUPABASE_SERVICE_ROLE_KEY) return fail("SUPABASE_SERVICE_ROLE_KEY não configurada no servidor.", 503, { code: "not_configured" });
 
   // 3. Validação
@@ -85,6 +86,75 @@ export async function POST(request: NextRequest) {
 
   const admin = createAdminClient();
   const plan = await getUserPlan(user.id);
+  const { search_provider } = await getSettings();
+
+  // ---------------------------------------------------------------- OpenStreetMap (padrão, gratuito)
+  if (search_provider === "osm") {
+    if (body.action !== "start") return fail("Esta pesquisa já foi concluída.", 409);
+    const used = await getMonthlySearchCount(user.id);
+    if (used >= plan.monthly_search_limit) {
+      return fail(`Você atingiu o limite de ${plan.monthly_search_limit} pesquisas do plano ${plan.name} neste mês.`, 402, { code: "plan_limit" });
+    }
+    const filters: SearchFilters = { ...body.filters, withReviews: false, minReviews: null, maxReviews: null, minRating: null };
+    const segment = SEGMENTS.find((s) => s.value === body.segment)!;
+    if (body.segment === "outro" && !body.customSegment) return fail("Descreva o segmento que deseja pesquisar.", 400);
+    const country = COUNTRIES.find((c) => c.value === body.country)!;
+    const region = [body.neighborhood, body.city, body.state, country.name].filter(Boolean).join(", ");
+
+    try {
+      await admin.from("usage_logs").insert({ user_id: user.id, action: "osm_geocode", metadata: { region } });
+      const area = await geocodeArea(region, country.value);
+      if (!area) return fail("Não encontramos essa região no mapa. Confira cidade e bairro.", 422);
+
+      // Bairro sem raio: busca num raio de 2 km em volta do bairro quando ele é só um ponto no mapa.
+      const radiusKm = body.radiusKm ?? (body.neighborhood && area.areaId == null ? 2 : null);
+      await admin.from("usage_logs").insert({ user_id: user.id, action: "osm_search", metadata: { region, segment: body.segment } });
+      const result = await searchOsm({ segment: body.segment, customText: body.customSegment, area, radiusKm });
+      const places = applyFilters(result.places, filters, radiusKm);
+
+      const { data: search, error: insertError } = await admin
+        .from("searches")
+        .insert({
+          user_id: user.id,
+          segment: body.segment === "outro" ? body.customSegment : segment.label,
+          query_text: `osm: ${body.segment === "outro" ? body.customSegment : segment.label} em ${region}`,
+          country: country.value,
+          state: body.state || null,
+          city: body.city,
+          neighborhood: body.neighborhood || null,
+          radius_km: radiusKm,
+          center_lat: area.lat,
+          center_lng: area.lng,
+          filters: { ...filters, provider: "osm" },
+          status: "completed",
+          results_count: places.length,
+          completed_at: new Date().toISOString(),
+        })
+        .select("id")
+        .single();
+      if (insertError || !search) throw new Error(insertError?.message ?? "Falha ao registrar a pesquisa.");
+      await admin.from("usage_logs").insert({ user_id: user.id, action: "search", metadata: { search_id: search.id, provider: "osm" } });
+
+      const response: SearchResponse = {
+        searchId: search.id,
+        places,
+        fetched: result.fetched,
+        nextPageToken: null,
+        page: 1,
+        usage: { used: used + 1, limit: plan.monthly_search_limit },
+      };
+      return NextResponse.json(response);
+    } catch (err) {
+      if (err instanceof OsmError) return fail(err.message, err.status);
+      console.error("[api/places/search osm]", err);
+      return fail("Erro inesperado ao pesquisar. Tente novamente.", 500);
+    }
+  }
+
+  // ---------------------------------------------------------------- Google Places
+  if (!isPlacesConfigured()) {
+    return fail(isAdmin ? "A integração com o Google Places ainda não foi configurada." : GENERIC_UNAVAILABLE_MESSAGE, 503);
+  }
 
   try {
     if (body.action === "start") {

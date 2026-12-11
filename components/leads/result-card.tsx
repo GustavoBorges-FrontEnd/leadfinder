@@ -130,8 +130,8 @@ export function ResultCard({ place, message, selected, optedOut, contacted, chec
 
         <div className="ml-auto flex items-center gap-1">
           {place.mapsUrl && (
-            <Button asChild variant="ghost" size="icon" title="Abrir no Google Maps">
-              <a href={place.mapsUrl} target="_blank" rel="noopener noreferrer" aria-label="Abrir no Google Maps">
+            <Button asChild variant="ghost" size="icon" title="Ver no mapa">
+              <a href={place.mapsUrl} target="_blank" rel="noopener noreferrer" aria-label="Ver no mapa">
                 <ExternalLink />
               </a>
             </Button>

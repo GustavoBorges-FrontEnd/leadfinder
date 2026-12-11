@@ -16,7 +16,7 @@ export function leadsQuery(supabase: ServerSupabase, f: LeadFilters, opts: { cou
   if (f.q) {
     const t = likeTerm(f.q);
     q = q.or(
-      ["label", "contact_name", "contact_phone", "contact_email", "segment", "city", "neighborhood"].map((c) => `${c}.ilike.${t}`).join(","),
+      ["name", "label", "contact_name", "contact_phone", "contact_email", "segment", "city", "neighborhood"].map((c) => `${c}.ilike.${t}`).join(","),
     );
   }
   const sort = SORTS.find((s) => s.value === f.ordem) ?? SORTS[0];

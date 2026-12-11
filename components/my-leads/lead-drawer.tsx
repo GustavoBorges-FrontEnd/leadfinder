@@ -51,8 +51,14 @@ const fmt = (iso: string) => new Date(iso).toLocaleString("pt-BR", { day: "2-dig
 export function LeadDrawer({ lead, basic, templates, optedOutPhones, fullCrm, planName, waMode, onClose, onChanged }: Props) {
   const closeRef = useRef<HTMLButtonElement>(null);
   const g = basic?.status === "ok" ? basic.data : null;
-  const contact = useGoogleContact(lead.id, Boolean(lead.place_id));
-  const c = contact.entry?.status === "ok" ? contact.entry.data : null;
+  // Telefone/site: OpenStreetMap já vem guardado; Google é consultado ao abrir o lead.
+  const isOsm = lead.source === "openstreetmap";
+  const contact = useGoogleContact(lead.id, lead.source === "google_places" && Boolean(lead.place_id));
+  const c = isOsm
+    ? { phone: lead.phone, phoneIntl: lead.phone_e164, website: lead.website, rating: null as number | null, reviews: null as number | null }
+    : contact.entry?.status === "ok"
+      ? contact.entry.data
+      : null;
 
   const [form, setForm] = useState({
     label: lead.label ?? "",
@@ -240,10 +246,12 @@ export function LeadDrawer({ lead, basic, templates, optedOutPhones, fullCrm, pl
             )}
             {lead.place_id && (
               <a href={g?.mapsUrl ?? mapsLinkFromPlaceId(lead.place_id)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-primary hover:underline">
-                <ExternalLink className="size-4" /> Abrir no Google Maps
+                <ExternalLink className="size-4" /> {isOsm ? "Ver no OpenStreetMap" : "Abrir no Google Maps"}
               </a>
             )}
-            <p className="text-[11px] text-muted-foreground">Dados do Google Maps, consultados agora e não armazenados.</p>
+            <p className="text-[11px] text-muted-foreground">
+              {isOsm ? "Dados do OpenStreetMap © colaboradores (ODbL)." : "Dados do Google Maps, consultados agora e não armazenados."}
+            </p>
           </section>
 
           {/* Status */}
@@ -303,7 +311,7 @@ export function LeadDrawer({ lead, basic, templates, optedOutPhones, fullCrm, pl
                   <Button variant="ghost" size="sm" onClick={doNotContact} disabled={pending}>
                     <Ban /> Não contatar
                   </Button>
-                  <span className="text-xs text-muted-foreground">{userPhone ? "Usando o telefone que você informou." : "Usando o telefone do Google."}</span>
+                  <span className="text-xs text-muted-foreground">{userPhone ? "Usando o telefone que você informou." : isOsm ? "Usando o telefone do cadastro da empresa." : "Usando o telefone do Google."}</span>
                 </div>
               </>
             )}

@@ -6,7 +6,10 @@ import { createAdminClient } from "@/lib/supabase/admin";
  * Configurações da plataforma, editadas no painel do administrador (tabela app_settings).
  * Quando uma chave não existe no banco, vale a variável de ambiente correspondente e, por fim, o padrão.
  */
+export type SearchProvider = "osm" | "google";
+
 export type PlatformSettings = {
+  search_provider: SearchProvider;
   signup_enabled: boolean;
   default_plan_id: string;
   announcement: string;
@@ -19,6 +22,7 @@ export type PlatformSettings = {
 };
 
 export const SETTING_KEYS = [
+  "search_provider",
   "signup_enabled",
   "default_plan_id",
   "announcement",
@@ -33,6 +37,7 @@ export const SETTING_KEYS = [
 function envDefaults(): PlatformSettings {
   const freeTier = process.env.GOOGLE_FREE_TIER_ONLY !== "false";
   return {
+    search_provider: process.env.SEARCH_PROVIDER === "google" ? "google" : "osm",
     signup_enabled: true,
     default_plan_id: process.env.DEFAULT_PLAN_ID ?? "basico",
     announcement: "",
@@ -61,6 +66,7 @@ export const getSettings = cache(async (): Promise<PlatformSettings> => {
     }
     const s = merged as PlatformSettings;
     s.google_max_pages = Math.min(3, Math.max(1, Math.round(s.google_max_pages)));
+    if (s.search_provider !== "google") s.search_provider = "osm";
     return s;
   } catch (err) {
     console.error("[settings] usando padrões:", err);

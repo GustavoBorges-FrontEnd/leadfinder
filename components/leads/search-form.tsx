@@ -48,11 +48,13 @@ type Props = {
   onSubmit: () => void;
   disabled: boolean;
   advancedAllowed: boolean;
+  /** Avaliações só existem no Google; no OpenStreetMap o bloco some. */
+  showRatings: boolean;
   limitReached: boolean;
   planName: string;
 };
 
-export function SearchForm({ values, onChange, onSubmit, disabled, advancedAllowed, limitReached, planName }: Props) {
+export function SearchForm({ values, onChange, onSubmit, disabled, advancedAllowed, showRatings, limitReached, planName }: Props) {
   const set = <K extends keyof SearchFormValues>(key: K, value: SearchFormValues[K]) => onChange({ ...values, [key]: value });
   const setFilter = <K extends keyof SearchFormValues["filters"]>(key: K, value: SearchFormValues["filters"][K]) =>
     onChange({ ...values, filters: { ...values.filters, [key]: value } });
@@ -151,6 +153,7 @@ export function SearchForm({ values, onChange, onSubmit, disabled, advancedAllow
           />
         </div>
 
+        {showRatings && (
         <div className="space-y-3 rounded-lg border border-dashed p-3">
           <p className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
             {!advancedAllowed && <Lock className="size-3.5" />}
@@ -177,6 +180,7 @@ export function SearchForm({ values, onChange, onSubmit, disabled, advancedAllow
             </div>
           </div>
         </div>
+        )}
       </fieldset>
 
       <Button type="submit" size="lg" className="w-full" disabled={disabled || limitReached}>

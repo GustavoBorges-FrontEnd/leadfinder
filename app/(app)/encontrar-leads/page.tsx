@@ -7,13 +7,16 @@ import { getMonthlySearchCount, getUserPlan, type Plan } from "@/lib/plans";
 import { freeQuotaStatus, maxPagesPerSearch } from "@/lib/google-quota";
 import { Progress } from "@/components/ui/controls";
 import { Card, CardContent } from "@/components/ui/card";
+import { getSettings } from "@/lib/settings";
 
 export const metadata: Metadata = { title: "Encontrar Leads" };
 
 export default async function FindLeadsPage() {
   const { user, supabase, profile } = await requireUser();
 
-  const placesReady = Boolean(process.env.GOOGLE_PLACES_API_KEY);
+  const { search_provider: provider } = await getSettings();
+  const isAdmin = profile?.role === "admin";
+  const placesReady = provider === "osm" || Boolean(process.env.GOOGLE_PLACES_API_KEY);
   const serviceReady = Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY);
   const mapsKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY ?? "";
 
@@ -49,7 +52,7 @@ export default async function FindLeadsPage() {
     .order("updated_at", { ascending: false });
 
   // Consumo da faixa gratuita do Google — visível só para o administrador da plataforma.
-  const quota = ready && profile?.role === "admin" ? await freeQuotaStatus().catch(() => null) : null;
+  const quota = ready && isAdmin && provider === "google" ? await freeQuotaStatus().catch(() => null) : null;
 
   return (
     <div className="mx-auto max-w-7xl space-y-6">
@@ -58,7 +61,7 @@ export default async function FindLeadsPage() {
         description="Pesquise empresas por segmento e região e entre em contato pelo WhatsApp."
       />
 
-      {!placesReady && (
+      {!placesReady && isAdmin && (
         <Alert variant="warning" title="Google Places não configurado">
           Para pesquisar empresas, adicione <code className="rounded bg-muted px-1">GOOGLE_PLACES_API_KEY</code> ao{" "}
           <code className="rounded bg-muted px-1">.env.local</code> e reinicie o servidor. O passo a passo está no README,
@@ -99,9 +102,14 @@ export default async function FindLeadsPage() {
         </Card>
       )}
 
+      {!placesReady && !isAdmin && (
+        <Alert variant="info">A busca de empresas está temporariamente indisponível. Tente novamente mais tarde.</Alert>
+      )}
+
       {ready ? (
         <LeadSearch
-          maxPages={await maxPagesPerSearch()}
+          maxPages={provider === "osm" ? 1 : await maxPagesPerSearch()}
+          provider={provider}
           templates={(templates ?? []) as { id: string; name: string; body: string }[]}
           savedPlaceIds={(savedLeads ?? []).map((l) => l.place_id as string)}
           waMode={profile?.whatsapp_open_mode ?? "app"}

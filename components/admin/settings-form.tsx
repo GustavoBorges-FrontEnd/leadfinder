@@ -50,6 +50,27 @@ export function SettingsForm({ initial, plans }: { initial: PlatformSettings; pl
         save();
       }}
     >
+      <Card>
+        <CardHeader>
+          <CardTitle>Fonte de dados da busca</CardTitle>
+          <CardDescription>De onde vêm as empresas em Encontrar Leads. A troca vale na hora para todos os usuários.</CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-3 sm:grid-cols-2">
+          {(
+            [
+              ["osm", "OpenStreetMap", "Gratuito, sem cartão. Dados podem ser salvos e exportados para Excel. Menos empresas e sem avaliações."],
+              ["google", "Google Maps", "Mais empresas, telefones e avaliações. Exige chave e cartão no Google Cloud (a trava abaixo mantém em R$ 0). Não permite exportar dados."],
+            ] as const
+          ).map(([value, label, hint]) => (
+            <label key={value} className="cursor-pointer rounded-lg border p-4 text-sm transition-colors has-[:checked]:border-primary has-[:checked]:bg-accent">
+              <input type="radio" name="provider" value={value} checked={s.search_provider === value} onChange={() => set("search_provider", value)} className="sr-only" />
+              <span className="block font-semibold">{label}</span>
+              <span className="mt-1 block text-xs text-muted-foreground">{hint}</span>
+            </label>
+          ))}
+        </CardContent>
+      </Card>
+
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader>

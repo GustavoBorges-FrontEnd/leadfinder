@@ -90,6 +90,7 @@ cp .env.example .env.local
    4. `20261211000004_admin.sql`
    5. `20261211000005_whatsapp_free_lgpd.sql`
    6. `20261211000006_backfill_profiles.sql` (cria o perfil de contas criadas antes das migrations)
+   7. `20261211000007_openstreetmap.sql` (OpenStreetMap como fonte padrão)
 
 ### 3. Configurar o Auth
 
@@ -213,6 +214,26 @@ A migration 5 define o **Premium como plano padrão**: todos os usuários têm t
 Antes da Etapa 3, confirme no Google Cloud Console os preços atuais por SKU da Places API e defina alertas de orçamento — o custo por pesquisa é o que vai determinar os limites dos planos (a tabela `plans` já vem com valores iniciais que você deve ajustar).
 
 ---
+
+## Fonte de dados da busca: OpenStreetMap (padrão) ou Google
+
+Em **Administração › Configurações › Fonte de dados da busca** o administrador escolhe de onde vêm as empresas. A troca vale na hora, sem novo deploy.
+
+| | OpenStreetMap (padrão) | Google Maps |
+|---|---|---|
+| Custo / cadastro | grátis, sem chave e sem cartão | exige chave e cartão no Google Cloud (a trava mantém em R$ 0) |
+| Empresas | menos, varia por cidade | muito mais |
+| Telefone e site | quando cadastrados no OSM | na maioria |
+| Avaliações | não existem | sim |
+| Guardar e exportar | **permitido** (licença ODbL, citando a fonte) | proibido pelos termos |
+
+**Com OpenStreetMap:**
+- A busca usa o **Nominatim** (localizar cidade/bairro) e a **Overpass API** (listar estabelecimentos por categoria). Cada segmento corresponde a etiquetas do OSM (ex.: restaurantes = `amenity=restaurant` e `amenity=fast_food`; ver `lib/osm.ts`). “Outro segmento” procura o texto no nome e na categoria.
+- O mapa usa **Leaflet** com os tiles públicos do OpenStreetMap (para muito tráfego, troque `NEXT_PUBLIC_MAP_TILES_URL` por um provedor de tiles).
+- **Exportar Excel** direto dos resultados: empresa, telefone (celular/fixo), **link do WhatsApp**, **mensagem pronta**, endereço, site e link do mapa, mais uma aba “Fonte” com a atribuição.
+- Em **Meus Leads**, empresas do OSM guardam nome, telefone, endereço e site (sem consultas externas), e a exportação inclui empresa, telefone, link do WhatsApp e mensagem.
+- Os servidores públicos do OSM são gratuitos e pedem uso moderado: há cache (região por 7 dias, resultados por 30 minutos), limite por usuário e o `User-Agent` identifica o site (preencha `OSM_CONTACT_EMAIL`).
+- A atribuição “© OpenStreetMap contributors” aparece no mapa, na lista e nas planilhas, como exige a licença.
 
 ## Etapa 3 — Encontrar Leads (Google Places)
 

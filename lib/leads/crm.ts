@@ -5,7 +5,14 @@ export type LeadRow = {
   id: string;
   place_id: string | null;
   search_id: string | null;
-  source: "google_places" | "manual";
+  source: "google_places" | "openstreetmap" | "manual";
+  /** Preenchidos só para leads do OpenStreetMap (dados do Google não são guardados). */
+  name: string | null;
+  category: string | null;
+  phone: string | null;
+  phone_e164: string | null;
+  address: string | null;
+  website: string | null;
   segment: string | null;
   city: string | null;
   state: string | null;
@@ -23,7 +30,7 @@ export type LeadRow = {
 };
 
 export const LEAD_COLUMNS =
-  "id, place_id, search_id, source, segment, city, state, neighborhood, country, label, contact_name, contact_phone, contact_email, status, whatsapp_opt_out, last_contact_at, found_at, updated_at";
+  "id, place_id, search_id, source, name, category, phone, phone_e164, address, website, segment, city, state, neighborhood, country, label, contact_name, contact_phone, contact_email, status, whatsapp_opt_out, last_contact_at, found_at, updated_at";
 
 export const STATUS_TONE: Record<LeadStatus, "default" | "primary" | "success" | "warning" | "signal"> = {
   novo: "signal",
@@ -69,11 +76,17 @@ export function likeTerm(q: string) {
  */
 export function mapsLinkFromPlaceId(placeId: string | null) {
   if (!placeId) return "";
+  const osm = /^osm:(node|way|relation)\/(\d+)$/.exec(placeId);
+  if (osm) return `https://www.openstreetmap.org/${osm[1]}/${osm[2]}`;
   return `https://www.google.com/maps/search/?api=1&query=Google&query_place_id=${encodeURIComponent(placeId)}`;
 }
 
 /** Colunas da exportação de Meus Leads — só dados do próprio usuário + o link do Maps. */
 export const LEAD_EXPORT_COLUMNS = [
+  { key: "empresa", label: "Empresa", width: 30, value: (r: LeadRow) => r.name ?? r.label ?? "" },
+  { key: "telefone_empresa", label: "Telefone da empresa", width: 18, value: (r: LeadRow) => r.phone ?? "" },
+  { key: "endereco", label: "Endereço", width: 36, value: (r: LeadRow) => r.address ?? "" },
+  { key: "site", label: "Site", width: 26, value: (r: LeadRow) => r.website ?? "" },
   { key: "identificacao", label: "Identificação", width: 30, value: (r: LeadRow) => r.label ?? "" },
   { key: "segmento", label: "Segmento", width: 24, value: (r: LeadRow) => r.segment ?? "" },
   { key: "cidade", label: "Cidade", width: 20, value: (r: LeadRow) => r.city ?? "" },
@@ -85,8 +98,8 @@ export const LEAD_EXPORT_COLUMNS = [
   { key: "email", label: "E-mail", width: 26, value: (r: LeadRow) => r.contact_email ?? "" },
   { key: "ultimo_contato", label: "Último contato", width: 17, value: (r: LeadRow) => (r.last_contact_at ? new Date(r.last_contact_at) : "") },
   { key: "salvo_em", label: "Salvo em", width: 17, value: (r: LeadRow) => new Date(r.found_at) },
-  { key: "maps", label: "Abrir no Google Maps", width: 22, value: (r: LeadRow) => mapsLinkFromPlaceId(r.place_id) },
+  { key: "maps", label: "Ver no mapa", width: 16, value: (r: LeadRow) => mapsLinkFromPlaceId(r.place_id) },
 ] as const;
 
-export type LeadExportKey = (typeof LEAD_EXPORT_COLUMNS)[number]["key"] | "observacoes";
-export const DEFAULT_LEAD_EXPORT: LeadExportKey[] = ["identificacao", "segmento", "cidade", "bairro", "status", "contato", "telefone", "ultimo_contato", "maps"];
+export type LeadExportKey = (typeof LEAD_EXPORT_COLUMNS)[number]["key"] | "observacoes" | "whatsapp" | "mensagem";
+export const DEFAULT_LEAD_EXPORT: LeadExportKey[] = ["empresa", "telefone_empresa", "whatsapp", "mensagem", "segmento", "cidade", "bairro", "status", "ultimo_contato", "maps"];

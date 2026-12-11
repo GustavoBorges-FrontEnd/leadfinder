@@ -11,7 +11,8 @@ import { Alert } from "@/components/ui/alert";
 import { Select } from "@/components/ui/controls";
 import { LeadDrawer } from "@/components/my-leads/lead-drawer";
 import { LeadsExportDialog } from "@/components/my-leads/export-dialog";
-import { useGoogleBasic } from "@/components/my-leads/google-data";
+import { useGoogleBasic, type GoogleBasic } from "@/components/my-leads/google-data";
+import { mapsLinkFromPlaceId } from "@/lib/leads/crm";
 import { deleteLeadsAction, updateStatusAction } from "@/app/(app)/meus-leads/actions";
 import { SORTS, STATUS_TONE, type LeadFilters, type LeadRow } from "@/lib/leads/crm";
 import { LEAD_STATUSES } from "@/types";
@@ -48,12 +49,29 @@ export function LeadsTable(props: Props) {
   const [exportOpen, setExportOpen] = useState(false);
   const [pending, startTransition] = useTransition();
 
-  const google = useGoogleBasic(rows.map((r) => r.id));
+  // Só leads do Google consultam a API; os do OpenStreetMap já têm os dados guardados.
+  const google = useGoogleBasic(rows.filter((r) => r.source === "google_places").map((r) => r.id));
+  const basicOf = (r: LeadRow): { status: "ok"; data: GoogleBasic } | { status: "missing" } | undefined =>
+    r.source === "google_places"
+      ? google.get(r.id)
+      : {
+          status: "ok",
+          data: {
+            name: r.name ?? r.label ?? "Lead",
+            category: r.category,
+            address: r.address,
+            neighborhood: r.neighborhood,
+            city: r.city,
+            state: r.state,
+            mapsUrl: mapsLinkFromPlaceId(r.place_id) || null,
+            closed: false,
+          },
+        };
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const allTotal = Object.values(statusCounts).reduce((a, b) => a + b, 0);
 
   const nameOf = (r: LeadRow) => {
-    const g = google.get(r.id);
+    const g = basicOf(r);
     return g?.status === "ok" ? g.data.name : null;
   };
 
@@ -282,7 +300,7 @@ export function LeadsTable(props: Props) {
               </tr>
             )}
             {visibleRows.map((r) => {
-              const g = google.get(r.id);
+              const g = basicOf(r);
               return (
                 <tr key={r.id} className={cn("border-b last:border-0 transition-colors hover:bg-muted/30", selected.has(r.id) && "bg-accent/50")}>
                   <td className="px-4 py-3">
@@ -371,13 +389,13 @@ export function LeadsTable(props: Props) {
       )}
 
       <p className="text-right text-[11px] text-muted-foreground">
-        Nome, categoria e endereço são consultados no Google Maps a cada exibição e não ficam salvos. <Link href="/encontrar-leads" className="text-primary hover:underline">Encontrar mais leads</Link>
+        Leads do Google: nome e endereço são consultados a cada exibição e não ficam salvos. Leads do OpenStreetMap: dados © colaboradores do OpenStreetMap. <Link href="/encontrar-leads" className="text-primary hover:underline">Encontrar mais leads</Link>
       </p>
 
       {openRow && (
         <LeadDrawer
           lead={openRow}
-          basic={google.get(openRow.id)}
+          basic={basicOf(openRow)}
           templates={props.templates}
           optedOutPhones={props.optedOutPhones}
           fullCrm={props.fullCrm}
