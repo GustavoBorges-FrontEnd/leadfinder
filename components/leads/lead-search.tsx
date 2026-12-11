@@ -78,7 +78,10 @@ async function post(body: unknown, signal: AbortSignal): Promise<SearchResponse>
 }
 
 export function LeadSearch({ plan, initialUsed, optedOutPhones, mapsKey, maxPages, templates, savedPlaceIds, waMode, provider }: Props) {
-  const [form, setForm] = useState<SearchFormValues>(initialFormValues);
+  // No OpenStreetMap poucas empresas têm telefone: o filtro "Com telefone" começa desmarcado.
+  const [form, setForm] = useState<SearchFormValues>(() =>
+    provider === "osm" ? { ...initialFormValues, filters: { ...initialFormValues.filters, withPhone: false } } : initialFormValues,
+  );
   const [status, setStatus] = useState<Status>("idle");
   const [error, setError] = useState<string | null>(null);
   const [progress, setProgress] = useState(0);
@@ -419,13 +422,19 @@ export function LeadSearch({ plan, initialUsed, optedOutPhones, mapsKey, maxPage
                   {numberFormat.format(results.length)} <span className="text-base font-medium text-muted-foreground">empresas</span>
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  {segmentLabel} · {numberFormat.format(mobileCount)} com celular · {numberFormat.format(fetchedTotal)} retornadas pelo Google antes dos filtros
+                  {segmentLabel} · {numberFormat.format(mobileCount)} com celular · {numberFormat.format(fetchedTotal)} retornadas pelo {provider === "osm" ? "OpenStreetMap" : "Google"} antes dos filtros
                 </p>
               </div>
               <Button variant="outline" size="sm" onClick={() => setShowEditor((s) => !s)}>
                 <MessageSquareText /> {showEditor ? "Fechar mensagem" : "Editar mensagem"}
               </Button>
             </div>
+
+            {provider === "osm" && status === "done" && results.length > 0 && !results.some((p) => p.phone) && (
+              <Alert variant="info" title="Nenhuma destas empresas tem telefone no OpenStreetMap">
+                Você ainda pode salvá-las em Meus Leads, abrir no mapa e anotar o telefone (ou o WhatsApp) quando conseguir — o botão de WhatsApp passa a usar o número que você informar.
+              </Alert>
+            )}
 
             {showEditor && (
               <Card className="animate-fade-up">
