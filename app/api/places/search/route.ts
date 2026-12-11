@@ -10,6 +10,8 @@ import { getSettings } from "@/lib/settings";
 import { applyFilters, COUNTRIES, SEGMENTS, type SearchFilters, type SearchResponse } from "@/lib/leads/shared";
 
 export const dynamic = "force-dynamic";
+// A busca no OpenStreetMap pode precisar de novas tentativas: dá até 60 s à função (máximo do plano Hobby).
+export const maxDuration = 60;
 
 const optionalNumber = (min: number, max: number) =>
   z.preprocess((v) => (v === "" || v === null || v === undefined ? null : Number(v)), z.number().min(min).max(max).nullable());

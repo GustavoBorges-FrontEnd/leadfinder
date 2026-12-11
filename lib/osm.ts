@@ -10,8 +10,12 @@ import { distanceKm, type PlaceResult } from "@/lib/leads/shared";
  * Os servidores públicos são gratuitos e pedem uso moderado: há cache e limite por usuário.
  */
 
-const NOMINATIM = process.env.NOMINATIM_URL ?? "https://nominatim.openstreetmap.org";
-const OVERPASS = process.env.OVERPASS_URL ?? "https://overpass-api.de/api/interpreter";
+const NOMINATIM = process.env.NOMINATIM_URL || "https://nominatim.openstreetmap.org";
+/** Servidores Overpass públicos, tentados em ordem (o principal às vezes fica sem capacidade). */
+const OVERPASS_URLS = (process.env.OVERPASS_URLS || "https://overpass-api.de/api/interpreter,https://maps.mail.ru/osm/tools/overpass/api/interpreter,https://overpass.private.coffee/api/interpreter")
+  .split(",")
+  .map((u) => u.trim())
+  .filter(Boolean);
 const MAX_RESULTS = 300;
 
 export const OSM_ATTRIBUTION = "© OpenStreetMap contributors (ODbL)";
@@ -197,6 +201,47 @@ type OverpassElement = {
   tags?: Record<string, string>;
 };
 
+/**
+ * Executa a consulta tentando os servidores em ordem, com espera crescente entre as rodadas.
+ * Respostas que não são JSON (páginas de erro) contam como falha. Orçamento total ~45 s.
+ */
+async function runOverpass(query: string): Promise<OverpassElement[]> {
+  const deadline = Date.now() + 45_000;
+  let lastStatus = 0;
+  for (let round = 0; round < 3; round++) {
+    for (const url of OVERPASS_URLS) {
+      const remaining = deadline - Date.now();
+      if (remaining < 3000) break;
+      try {
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json", "User-Agent": userAgent() },
+          body: new URLSearchParams({ data: query }).toString(),
+          cache: "no-store",
+          signal: AbortSignal.timeout(Math.min(25_000, remaining)),
+        });
+        lastStatus = res.status;
+        const text = await res.text();
+        if (!res.ok || !text.trimStart().startsWith("{")) {
+          console.warn("[osm] overpass falhou", url, res.status, text.replace(/\s+/g, " ").slice(0, 160));
+          continue;
+        }
+        const json = JSON.parse(text) as { elements?: OverpassElement[]; remark?: string };
+        if (json.remark && /runtime error|timed out/i.test(json.remark)) {
+          console.warn("[osm] overpass remark", url, json.remark.slice(0, 160));
+          continue;
+        }
+        return json.elements ?? [];
+      } catch (err) {
+        console.warn("[osm] overpass erro", url, err instanceof Error ? err.message : err);
+      }
+    }
+    if (Date.now() + 2000 * (round + 1) >= deadline) break;
+    await new Promise((ok) => setTimeout(ok, 2000 * (round + 1)));
+  }
+  throw new OsmError("O serviço de mapas gratuito está ocupado agora. Tente novamente em alguns instantes.", lastStatus === 429 ? 429 : 503);
+}
+
 export async function searchOsm(p: OsmSearchParams): Promise<{ places: PlaceResult[]; fetched: number }> {
   const useRadius = Boolean(p.radiusKm) || p.area.areaId == null;
   const radiusM = Math.round(Math.min(50, p.radiusKm || 3) * 1000);
@@ -215,21 +260,7 @@ export async function searchOsm(p: OsmSearchParams): Promise<{ places: PlaceResu
 
   const query = `[out:json][timeout:25];${useRadius ? "" : `area(${p.area.areaId})->.a;`}(${selectors.join("")});out center tags ${MAX_RESULTS};`;
 
-  const elements = await cached(`ovp:${query}`, 30 * 60_000, async () => {
-    const res = await fetch(OVERPASS, {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded", "User-Agent": userAgent() },
-      body: new URLSearchParams({ data: query }).toString(),
-      cache: "no-store",
-      signal: AbortSignal.timeout(35000),
-    });
-    if (!res.ok) {
-      console.error("[osm] overpass", res.status, (await res.text().catch(() => "")).slice(0, 300));
-      throw new OsmError("O serviço de mapas está ocupado agora. Tente novamente em instantes.", res.status === 429 ? 429 : 502);
-    }
-    const json = (await res.json()) as { elements?: OverpassElement[] };
-    return json.elements ?? [];
-  });
+  const elements = await cached(`ovp:${query}`, 30 * 60_000, () => runOverpass(query));
 
   const center = useRadius || p.radiusKm ? { lat: p.area.lat, lng: p.area.lng } : null;
   const seen = new Set<string>();
