@@ -83,12 +83,13 @@ cp .env.example .env.local
 
 1. Crie um projeto em [supabase.com](https://supabase.com) (região São Paulo, de preferência).
 2. **Project Settings → API**: copie `Project URL` → `NEXT_PUBLIC_SUPABASE_URL`, `anon public` → `NEXT_PUBLIC_SUPABASE_ANON_KEY` e `service_role` → `SUPABASE_SERVICE_ROLE_KEY` (essa é secreta, só servidor).
-3. **SQL Editor**: execute, nesta ordem, o conteúdo de cada arquivo de `supabase/migrations/`:
+3. **SQL Editor**: cole o arquivo **`supabase/instalacao_completa.sql`** inteiro e clique em **Run** (ele junta todas as migrations abaixo, em ordem). Se preferir rodar uma a uma, a ordem é:
    1. `20261203000001_initial_schema.sql`
    2. `20261203000002_contacts_and_charts.sql`
    3. `20261203000003_my_leads.sql`
    4. `20261211000004_admin.sql`
    5. `20261211000005_whatsapp_free_lgpd.sql`
+   6. `20261211000006_backfill_profiles.sql` (cria o perfil de contas criadas antes das migrations)
 
 ### 3. Configurar o Auth
 
