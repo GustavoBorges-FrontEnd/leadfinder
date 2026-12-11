@@ -8,7 +8,7 @@ import type { PlaceResult } from "@/lib/leads/shared";
 let loader: Promise<void> | null = null;
 function loadMaps(key: string) {
   if (typeof window === "undefined") return Promise.reject();
-  if (window.google?.maps?.Map) return Promise.resolve();
+  if (typeof google !== "undefined" && google.maps?.Map) return Promise.resolve();
   if (!loader) {
     loader = new Promise<void>((resolve, reject) => {
       const cbName = "__leadfinderMapsReady";

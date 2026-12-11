@@ -100,7 +100,7 @@ function YGrid({ max }: { max: number }) {
 export function ColumnChart({ title, subtitle, data, valueLabel }: { title: string; subtitle: string; data: Point[]; valueLabel: string }) {
   const [hover, setHover] = useState<number | null>(null);
   const max = niceMax(Math.max(...data.map((d) => d.value), 0));
-  const every = Math.ceil(data.length / 6);
+  const every = Math.max(1, Math.ceil(data.length / 6));
 
   return (
     <ChartFrame title={title} subtitle={subtitle} data={data} valueLabel={valueLabel}>
@@ -170,8 +170,9 @@ export function LineChart({ title, subtitle, data, valueLabel }: { title: string
   const path = data.map((d, i) => `${i === 0 ? "M" : "L"}${x(i)},${y(d.value)}`).join(" ");
   const area = `${path} L${x(n - 1)},100 L${x(0)},100 Z`;
   const last = data[n - 1];
-  const every = Math.ceil(n / 6);
-  const active = hover ?? n - 1;
+  const every = Math.max(1, Math.ceil(n / 6));
+  const active = Math.max(0, hover ?? n - 1);
+  if (n === 0) return <ChartFrame title={title} subtitle={subtitle} data={data} valueLabel={valueLabel}>{null}</ChartFrame>;
 
   return (
     <ChartFrame title={title} subtitle={subtitle} data={data} valueLabel={valueLabel}>

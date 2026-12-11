@@ -8,6 +8,7 @@ export type Plan = {
   monthly_search_limit: number;
   advanced_filters: boolean;
   search_history: boolean;
+  full_crm: boolean;
   whatsapp_enabled: boolean;
   advanced_reports: boolean;
 };
@@ -31,7 +32,7 @@ export async function getUserPlan(userId: string): Promise<Plan> {
   const planId = sub?.plan_id ?? (await getSettings()).default_plan_id;
   const { data: plan, error } = await admin
     .from("plans")
-    .select("id, name, monthly_search_limit, advanced_filters, search_history, whatsapp_enabled, advanced_reports")
+    .select("id, name, monthly_search_limit, advanced_filters, search_history, full_crm, whatsapp_enabled, advanced_reports")
     .eq("id", planId)
     .single<Plan>();
 

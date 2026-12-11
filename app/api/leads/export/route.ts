@@ -34,15 +34,16 @@ export async function GET(request: NextRequest) {
   const keys = ((sp.colunas ?? "").split(",").filter(Boolean).length ? sp.colunas.split(",") : DEFAULT_LEAD_EXPORT).filter((k): k is LeadExportKey => valid.has(k));
   if (keys.length === 0) return NextResponse.json({ error: "Escolha ao menos uma coluna." }, { status: 400 });
 
-  let query: ReturnType<typeof leadsQuery>;
+  let ids: string[] = [];
   if (scope === "selecionados") {
-    const ids = z.array(z.string().uuid()).min(1).max(5000).safeParse((sp.ids ?? "").split(",").filter(Boolean));
-    if (!ids.success) return NextResponse.json({ error: "Seleção inválida." }, { status: 400 });
-    query = supabase.from("leads").select(LEAD_COLUMNS).in("id", ids.data).order("found_at", { ascending: false });
-  } else {
-    const filters = scope === "filtrados" ? parseFilters(sp) : parseFilters({ ordem: sp.ordem });
-    query = leadsQuery(supabase, filters);
+    const parsedIds = z.array(z.string().uuid()).min(1).max(5000).safeParse((sp.ids ?? "").split(",").filter(Boolean));
+    if (!parsedIds.success) return NextResponse.json({ error: "Seleção inválida." }, { status: 400 });
+    ids = parsedIds.data;
   }
+  const query =
+    scope === "selecionados"
+      ? supabase.from("leads").select(LEAD_COLUMNS).in("id", ids).order("found_at", { ascending: false })
+      : leadsQuery(supabase, scope === "filtrados" ? parseFilters(sp) : parseFilters({ ordem: sp.ordem }));
   const { data, error } = await query.limit(MAX_ROWS);
   if (error) return NextResponse.json({ error: "Não foi possível gerar a exportação." }, { status: 500 });
   const rows = (data ?? []) as LeadRow[];

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { BookmarkPlus, ChevronLeft, ChevronRight, Loader2, MessageSquareText, Radar, Search, X } from "lucide-react";
 import { toast } from "sonner";
@@ -393,7 +394,7 @@ export function LeadSearch({ plan, initialUsed, optedOutPhones, mapsKey, maxPage
                   <MessageEditor value={message} onChange={setMessage} preview={preview} />
                   <p className="text-xs text-muted-foreground">
                     Alterações aqui valem só para esta pesquisa. Para salvar de vez, use a página{" "}
-                    <a href="/mensagens" className="font-medium text-primary hover:underline">Modelos de mensagem</a>.
+                    <Link href="/mensagens" className="font-medium text-primary hover:underline">Modelos de mensagem</Link>.
                   </p>
                 </CardContent>
               </Card>
